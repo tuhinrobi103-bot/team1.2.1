@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>অ্যাডমিন প্যানেল</title>
+<style>
+  :root {
+    --bg: #14110f; --panel: #1e1a17; --line: #3a322c;
+    --text: #f1ebe4; --muted: #a39a90; --fire: #ff6a1a;
+    --ok: #4cc38a; --err: #ff5c5c;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: "Hind Siliguri", "Noto Sans Bengali", system-ui, sans-serif;
+    line-height: 1.6;
+  }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 2rem; margin-bottom: 4px; }
+  h2 { font-size: 1.3rem; margin: 32px 0 14px; }
+  .sub { color: var(--muted); }
+  .panel { background: var(--panel); border: 1px solid var(--line); padding: 20px; }
+  form { display: grid; gap: 14px; }
+  label { display: grid; gap: 6px; }
+  input, textarea {
+    background: var(--bg); border: 1px solid var(--line); color: var(--text);
+    padding: 10px 12px; font: inherit; border-radius: 4px;
+  }
+  input:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--fire); outline-offset: 1px; }
+  button {
+    background: var(--fire); color: #1a0e05; border: 0; padding: 10px 16px;
+    font: inherit; font-weight: 700; cursor: pointer; border-radius: 4px;
+  }
+  button.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  button.danger { background: transparent; color: var(--err); border: 1px solid var(--err); padding: 4px 10px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .msg { min-height: 1.4em; }
+  .msg.err { color: var(--err); } .msg.ok { color: var(--ok); }
+  .update-item {
+    border-left: 4px solid var(--fire); background: var(--panel);
+    padding: 12px 14px; margin-bottom: 10px;
+    display: flex; justify-content: space-between; gap: 12px;
+  }
+  .update-item p { white-space: pre-wrap; color: var(--muted); }
+  .table-scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; min-width: 760px; }
+  th, td { text-align: left; padding: 10px; border-bottom: 1px solid var(--line); font-size: .92rem; vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+
+  <!-- লগইন -->
+  <section id="login" class="panel" style="max-width:420px;margin:12vh auto 0;">
+    <h1>অ্যাডমিন লগইন</h1>
+    <p class="sub" style="margin-bottom:16px;">শুধু টিম লিডারের জন্য।</p>
+    <form id="loginForm">
+      <label>পাসওয়ার্ড
+        <input type="password" id="pw" required autocomplete="current-password">
+      </label>
+      <button type="submit">লগইন করুন</button>
+      <p class="msg err" id="loginMsg" role="status"></p>
+    </form>
+  </section>
+
+  <!-- ড্যাশবোর্ড -->
+  <section id="dash" class="hidden">
+    <div class="row" style="justify-content:space-between;">
+      <div>
+        <h1>অ্যাডমিন প্যানেল</h1>
+        <p class="sub">আপডেট পোস্ট করুন, সদস্যদের দেখুন।</p>
+      </div>
+      <button class="ghost" id="logout">লগআউট</button>
+    </div>
+
+    <h2>নতুন আপডেট পোস্ট করুন</h2>
+    <div class="panel">
+      <form id="updateForm">
+        <label>শিরোনাম
+          <input id="uTitle" required>
+        </label>
+        <label>বিস্তারিত
+          <textarea id="uBody" rows="4" required></textarea>
+        </label>
+        <div class="row">
+          <button type="submit">আপডেট পোস্ট করুন</button>
+          <span class="msg" id="uMsg" role="status"></span>
+        </div>
+      </form>
+    </div>
+
+    <h2>পোস্ট করা আপডেট</h2>
+    <div id="updateList"></div>
+
+    <h2>টিম সদস্য <span class="sub" id="memberCount"></span></h2>
+    <div class="row" style="margin-bottom:12px;">
+      <button class="ghost" id="exportCsv">CSV ডাউনলোড</button>
+    </div>
+    <div class="panel table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>নাম</th><th>ফ্রি ফায়ার আইডি</th><th>ইন-গেম নেম</th>
+            <th>ফোন</th><th>ইমেইল</th><th>ঠিকানা</th><th>রোল</th><th></th>
+          </tr>
+        </thead>
+        <tbody id="memberRows"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<script>
+  // এই পাসওয়ার্ড বদলে নিন
+  const ADMIN_PASSWORD = "admin123";
+
+  const KEY_MEMBERS = "ff_members";
+  const KEY_UPDATES = "ff_updates";
+  const read = (k) => JSON.parse(localStorage.getItem(k) || "[]");
+  const write = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+  const $ = (id) => document.getElementById(id);
+
+  function showDash() {
+    $("login").classList.add("hidden");
+    $("dash").classList.remove("hidden");
+    renderUpdates();
+    renderMembers();
+  }
+
+  if (sessionStorage.getItem("ff_admin") === "1") showDash();
+
+  $("loginForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    if ($("pw").value === ADMIN_PASSWORD) {
+      sessionStorage.setItem("ff_admin", "1");
+      showDash();
+    } else {
+      $("loginMsg").textContent = "পাসওয়ার্ড ভুল হয়েছে।";
+    }
+  });
+
+  $("logout").addEventListener("click", () => {
+    sessionStorage.removeItem("ff_admin");
+    location.reload();
+  });
+
+  $("updateForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const list = read(KEY_UPDATES);
+    list.push({
+      id: Date.now(),
+      title: $("uTitle").value.trim(),
+      body: $("uBody").value.trim(),
+      date: new Date().toISOString()
+    });
+    write(KEY_UPDATES, list);
+    e.target.reset();
+    $("uMsg").textContent = "আপডেট পোস্ট হয়েছে।";
+    $("uMsg").className = "msg ok";
+    renderUpdates();
+  });
+
+  function renderUpdates() {
+    const box = $("updateList");
+    box.innerHTML = "";
+    const items = read(KEY_UPDATES).slice().reverse();
+    if (!items.length) { box.innerHTML = '<p class="sub">এখনো কোনো আপডেট নেই।</p>'; return; }
+    for (const u of items) {
+      const el = document.createElement("div");
+      el.className = "update-item";
+      const left = document.createElement("div");
+      const h = document.createElement("strong"); h.textContent = u.title;
+      const p = document.createElement("p"); p.textContent = u.body;
+      left.append(h, p);
+      const del = document.createElement("button");
+      del.className = "danger"; del.textContent = "মুছুন";
+      del.onclick = () => {
+        if (!confirm("এই আপডেটটি মুছে ফেলবেন?")) return;
+        write(KEY_UPDATES, read(KEY_UPDATES).filter((x) => x.id !== u.id));
+        renderUpdates();
+      };
+      el.append(left, del);
+      box.appendChild(el);
+    }
+  }
+
+  function renderMembers() {
+    const body = $("memberRows");
+    body.innerHTML = "";
+    const members = read(KEY_MEMBERS);
+    $("memberCount").textContent = "(" + members.length + " জন)";
+    if (!members.length) {
+      body.innerHTML = '<tr><td colspan="8" class="sub">এখনো কেউ জয়েন করেনি।</td></tr>';
+      return;
+    }
+    for (const m of members) {
+      const tr = document.createElement("tr");
+      [m.fullName, m.uid, m.ign, m.phone, m.email, m.address, m.role].forEach((v) => {
+        const td = document.createElement("td"); td.textContent = v; tr.appendChild(td);
+      });
+      const td = document.createElement("td");
+      const del = document.createElement("button");
+      del.className = "danger"; del.textContent = "বাদ দিন";
+      del.onclick = () => {
+        if (!confirm(m.ign + " কে টিম থেকে বাদ দেবেন?")) return;
+        write(KEY_MEMBERS, read(KEY_MEMBERS).filter((x) => x.uid !== m.uid));
+        renderMembers();
+      };
+      td.appendChild(del); tr.appendChild(td);
+      body.appendChild(tr);
+    }
+  }
+
+  $("exportCsv").addEventListener("click", () => {
+    const rows = [["নাম","UID","ইন-গেম নেম","ফোন","ইমেইল","ঠিকানা","রোল"]];
+    read(KEY_MEMBERS).forEach((m) => rows.push([m.fullName, m.uid, m.ign, m.phone, m.email, m.address, m.role]));
+    const csv = "\ufeff" + rows.map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(",")).join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    a.download = "team-members.csv";
+    a.click();
+  });
+</script>
+</body>
+</html>

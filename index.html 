@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>আমাদের ফ্রি ফায়ার টিম</title>
+<style>
+  :root {
+    --bg: #14110f;
+    --panel: #1e1a17;
+    --line: #3a322c;
+    --text: #f1ebe4;
+    --muted: #a39a90;
+    --fire: #ff6a1a;
+    --ok: #4cc38a;
+    --err: #ff5c5c;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Hind Siliguri", "Noto Sans Bengali", system-ui, sans-serif;
+    line-height: 1.6;
+  }
+  header {
+    padding: 48px 20px 32px;
+    max-width: 960px;
+    margin: 0 auto;
+    border-bottom: 2px solid var(--fire);
+  }
+  header h1 { font-size: clamp(2rem, 6vw, 3.4rem); line-height: 1.15; }
+  header p { color: var(--muted); margin-top: 8px; max-width: 52ch; }
+  main {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 32px 20px 64px;
+    display: grid;
+    gap: 40px;
+    grid-template-columns: 1fr;
+  }
+  @media (min-width: 860px) {
+    main { grid-template-columns: 1.1fr 1fr; align-items: start; }
+  }
+  h2 { font-size: 1.4rem; margin-bottom: 16px; }
+  .updates { display: grid; gap: 14px; }
+  .update {
+    background: var(--panel);
+    border-left: 4px solid var(--fire);
+    padding: 14px 16px;
+  }
+  .update h3 { font-size: 1.1rem; }
+  .update time { color: var(--muted); font-size: .85rem; }
+  .update p { margin-top: 6px; white-space: pre-wrap; }
+  .empty { color: var(--muted); padding: 12px 0; }
+
+  form {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    padding: 20px;
+    display: grid;
+    gap: 14px;
+  }
+  label { display: grid; gap: 6px; font-size: .95rem; }
+  input, select, textarea {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    color: var(--text);
+    padding: 10px 12px;
+    font: inherit;
+    border-radius: 4px;
+  }
+  input:focus, select:focus, textarea:focus, button:focus-visible {
+    outline: 2px solid var(--fire);
+    outline-offset: 1px;
+  }
+  button {
+    background: var(--fire);
+    color: #1a0e05;
+    border: 0;
+    padding: 12px;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+    border-radius: 4px;
+  }
+  button:hover { filter: brightness(1.1); }
+  .msg { min-height: 1.4em; font-size: .95rem; }
+  .msg.ok { color: var(--ok); }
+  .msg.err { color: var(--err); }
+  .count { color: var(--muted); font-size: .9rem; margin-bottom: 10px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>আমাদের ফ্রি ফায়ার টিম</h1>
+  <p>টিমে খেলতে চাইলে ডান পাশের ফর্মে আপনার পুরো তথ্য দিয়ে জয়েন করুন। নতুন খবর এখানেই পাবেন।</p>
+</header>
+
+<main>
+  <section aria-labelledby="updates-title">
+    <h2 id="updates-title">টিমের আপডেট</h2>
+    <div id="updates" class="updates"></div>
+  </section>
+
+  <section aria-labelledby="join-title">
+    <h2 id="join-title">টিমে জয়েন করুন</h2>
+    <p class="count" id="count"></p>
+    <form id="joinForm" novalidate>
+      <label>পুরো নাম
+        <input name="fullName" required autocomplete="name">
+      </label>
+      <label>ফ্রি ফায়ার আইডি (UID)
+        <input name="uid" required inputmode="numeric" pattern="[0-9]{6,15}">
+      </label>
+      <label>ইন-গেম নেম
+        <input name="ign" required>
+      </label>
+      <label>ফোন নম্বর
+        <input name="phone" type="tel" required inputmode="tel" autocomplete="tel">
+      </label>
+      <label>ইমেইল
+        <input name="email" type="email" required autocomplete="email">
+      </label>
+      <label>ঠিকানা
+        <textarea name="address" rows="2" required autocomplete="street-address"></textarea>
+      </label>
+      <label>রোল
+        <select name="role" required>
+          <option value="">রোল বেছে নিন</option>
+          <option>রাশার</option>
+          <option>স্নাইপার</option>
+          <option>সাপোর্টার</option>
+          <option>আইজিএল (লিডার)</option>
+          <option>ফ্ল্যাঙ্কার</option>
+        </select>
+      </label>
+      <button type="submit">টিমে জয়েন করুন</button>
+      <p class="msg" id="msg" role="status"></p>
+    </form>
+  </section>
+</main>
+
+<script>
+  const KEY_MEMBERS = "ff_members";
+  const KEY_UPDATES = "ff_updates";
+
+  const read = (k) => JSON.parse(localStorage.getItem(k) || "[]");
+  const write = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+
+  function renderUpdates() {
+    const box = document.getElementById("updates");
+    const items = read(KEY_UPDATES).slice().reverse();
+    box.innerHTML = "";
+    if (!items.length) {
+      box.innerHTML = '<p class="empty">এখনো কোনো আপডেট নেই।</p>';
+      return;
+    }
+    for (const u of items) {
+      const el = document.createElement("article");
+      el.className = "update";
+      const h = document.createElement("h3"); h.textContent = u.title;
+      const t = document.createElement("time"); t.textContent = new Date(u.date).toLocaleString("bn-BD");
+      const p = document.createElement("p"); p.textContent = u.body;
+      el.append(h, t, p);
+      box.appendChild(el);
+    }
+  }
+
+  function renderCount() {
+    document.getElementById("count").textContent = "এখন পর্যন্ত সদস্য: " + read(KEY_MEMBERS).length + " জন";
+  }
+
+  document.getElementById("joinForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const f = e.target;
+    const msg = document.getElementById("msg");
+    msg.className = "msg";
+
+    if (!f.checkValidity()) {
+      msg.textContent = "সব ঘর সঠিকভাবে পূরণ করুন। ফ্রি ফায়ার আইডি শুধু সংখ্যা হতে হবে।";
+      msg.classList.add("err");
+      return;
+    }
+    const data = Object.fromEntries(new FormData(f).entries());
+    const members = read(KEY_MEMBERS);
+    if (members.some((m) => m.uid === data.uid)) {
+      msg.textContent = "এই ফ্রি ফায়ার আইডি দিয়ে আগেই জয়েন করা হয়েছে।";
+      msg.classList.add("err");
+      return;
+    }
+    data.joinedAt = new Date().toISOString();
+    members.push(data);
+    write(KEY_MEMBERS, members);
+    f.reset();
+    msg.textContent = "জয়েন সম্পন্ন হয়েছে। টিমে স্বাগতম, " + data.ign + "!";
+    msg.classList.add("ok");
+    renderCount();
+  });
+
+  renderUpdates();
+  renderCount();
+</script>
+</body>
+</html>
